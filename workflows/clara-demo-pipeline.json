@@ -1,0 +1,267 @@
+{
+  "name": "Clara Demo Processing Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "f1c1a1b1-1b1c-1d1e-1f1a-1b1c1d1e1f1a",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "list",
+        "returnAll": true
+      },
+      "id": "a2b2c2d2-2e2f-2a2b-2c2d-2e2f2a2b2c2d",
+      "name": "Get Demo Files",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter for demo call files only\nconst demoFiles = $input.all().filter(item => {\n  const fileName = item.binary.data.fileName;\n  return fileName.includes('demo') && (fileName.endsWith('.txt') || fileName.endsWith('.json'));\n});\n\nreturn demoFiles.map(item => ({\n  json: {\n    fileName: item.binary.data.fileName,\n    filePath: item.binary.data.filePath,\n    account_id: item.binary.data.fileName.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)\n  },\n  binary: item.binary\n}));"
+      },
+      "id": "c3d3e3f3-3a3b-3c3d-3e3f-3a3b3c3d3e3f",
+      "name": "Filter Demo Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/.n8n/scripts/extract_demo_data.py"
+      },
+      "id": "d4e4f4a4-4b4c-4d4e-4f4a-4b4c4d4e4f4a",
+      "name": "Extract Demo Data",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/.n8n/scripts/generate_agent_prompt.py"
+      },
+      "id": "e5f5a5b5-5c5d-5e5f-5a5b-5c5d5e5f5a5b",
+      "name": "Generate Agent Spec",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.account_id }}/v1/account_memo.json",
+        "dataPropertyName": "account_memo",
+        "options": {}
+      },
+      "id": "f6a6b6c6-6d6e-6f6a-6b6c-6d6e6f6a6b6c",
+      "name": "Save Account Memo v1",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.account_id }}/v1/agent_spec.json",
+        "dataPropertyName": "agent_spec",
+        "options": {}
+      },
+      "id": "a7b7c7d7-7e7f-7a7b-7c7d-7e7f7a7b7c7d",
+      "name": "Save Agent Spec v1",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.asana.com/api/1.0/tasks",
+        "authentication": "headerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $credentials.asanaApi.accessToken }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "data",
+              "value": "={{ {\n  \"name\": `Process Demo: ${$json.company_name}`,\n  \"projects\": [\"1200000000000000\"], // Replace with actual project ID\n  \"notes\": `Account ID: ${$json.account_id}\\nServices: ${$json.services_supported?.join(', ')}\\nQuestions: ${$json.questions_or_unknowns?.join(', ')}`,\n  \"assignee\": \"1200000000000000\" // Replace with actual assignee ID\n} }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b8c8d8e8-8f8a-8b8c-8d8e-8f8a8b8c8d8e",
+      "name": "Create Asana Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log successful processing\nconst processedData = {\n  account_id: $input.first().json.account_id,\n  company_name: $input.first().json.company_name,\n  processed_at: new Date().toISOString(),\n  version: 'v1',\n  status: 'completed'\n};\n\nconsole.log('Processed demo account:', processedData);\n\nreturn { json: processedData };"
+      },
+      "id": "c9d9e9f9-9a9b-9c9d-9e9f-9a9b9c9d9e9f",
+      "name": "Log Success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Demo Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Demo Files": {
+      "main": [
+        [
+          {
+            "node": "Filter Demo Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Demo Files": {
+      "main": [
+        [
+          {
+            "node": "Extract Demo Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Demo Data": {
+      "main": [
+        [
+          {
+            "node": "Generate Agent Spec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Agent Spec": {
+      "main": [
+        [
+          {
+            "node": "Save Account Memo v1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save Agent Spec v1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Account Memo v1": {
+      "main": [
+        [
+          {
+            "node": "Create Asana Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Agent Spec v1": {
+      "main": [
+        [
+          {
+            "node": "Create Asana Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Asana Task": {
+      "main": [
+        [
+          {
+            "node": "Log Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2024-03-05T12:00:00.000Z",
+      "updatedAt": "2024-03-05T12:00:00.000Z",
+      "id": "clara-demo",
+      "name": "Clara Demo Processing"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2024-03-05T12:00:00.000Z",
+  "versionId": "1"
+}

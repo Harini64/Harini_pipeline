@@ -1,0 +1,14 @@
+Let me confirm the onboarding details for Metro Fire Protection. Business hours are Monday 
+through Friday, 7 AM to 6 PM Central Time. Emergency situations include: active sprinkler leaks, 
+fire alarm activations, system failures, and any life safety concerns. Emergency calls should 
+be routed to our main emergency line at (555) 234-5678 with a 45-second transfer timeout and 
+maximum 3 retry attempts. If transfer fails, notify dispatch immediately for callback within 
+15 minutes. Non-emergency calls can go to voicemail with callback within 24 hours. 
+Important constraint: never create sprinkler jobs in ServiceTrade - these must be handled 
+manually by our dispatch team. All other job types can be created in ServiceTrade. 
+Our service address is 789 Safety Avenue, Chicago, IL 60601. We use Central Time for all 
+scheduling. Our emergency dispatch team is available 24/7. For after-hours calls, 
+always confirm if it's an emergency before collecting information. If it is an emergency, 
+get name, number, and address immediately, then try to transfer. If transfer fails, 
+assure them dispatch will call back within 15 minutes. For non-emergency after-hours calls, 
+collect details and promise callback next business day.

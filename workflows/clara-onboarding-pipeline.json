@@ -1,0 +1,299 @@
+{
+  "name": "Clara Onboarding Update Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "a1b1c1d1-1e1f-1a1b-1c1d-1e1f1a1b1c1d",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "list",
+        "returnAll": true
+      },
+      "id": "b2c2d2e2-2f2a-2b2c-2d2e-2f2a2b2c2d2e",
+      "name": "Get Onboarding Files",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter for onboarding files and extract account_id\nconst onboardingFiles = $input.all().filter(item => {\n  const fileName = item.binary.data.fileName;\n  return fileName.includes('onboarding') && (fileName.endsWith('.txt') || fileName.endsWith('.json'));\n});\n\nreturn onboardingFiles.map(item => {\n  // Extract account_id from filename or generate from content\n  let accountId = item.binary.data.fileName.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8);\n  \n  // Try to extract account_id from filename pattern like \"account123_onboarding.txt\"\n  const match = item.binary.data.fileName.match(/^([a-zA-Z0-9]+)_/);\n  if (match) {\n    accountId = match[1];\n  }\n  \n  return {\n    json: {\n      fileName: item.binary.data.fileName,\n      filePath: item.binary.data.filePath,\n      account_id: accountId\n    },\n    binary: item.binary\n  };\n});"
+      },
+      "id": "c3d3e3f3-3a3b-3c3d-3e3f-3a3b3c3d3e3f",
+      "name": "Filter Onboarding Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check if v1 configuration exists for this account\nconst accountId = $input.first().json.account_id;\nconst fs = require('fs');\nconst path = require('path');\n\nconst v1Path = `/home/node/.n8n/outputs/accounts/${accountId}/v1/account_memo.json`;\nconst hasV1 = fs.existsSync(v1Path);\n\nif (!hasV1) {\n  console.log(`No v1 configuration found for account ${accountId}`);\n  return [];\n}\n\nreturn $input.all();"
+      },
+      "id": "d4e4f4a4-4b4c-4d4e-4f4a-4b4c4d4e4f4a",
+      "name": "Check V1 Exists",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/.n8n/scripts/update_onboarding.py \"={{ $json.account_id }}\" \"={{ $json.filePath }}\""
+      },
+      "id": "e5f5a5b5-5c5d-5e5f-5a5b-5c5d5e5f5a5b",
+      "name": "Process Onboarding",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.account_id }}/v2/account_memo.json",
+        "dataPropertyName": "account_memo_v2",
+        "options": {}
+      },
+      "id": "f6a6b6c6-6d6e-6f6a-6b6c-6d6e6f6a6b6c",
+      "name": "Save Account Memo v2",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.account_id }}/v2/agent_spec.json",
+        "dataPropertyName": "agent_spec_v2",
+        "options": {}
+      },
+      "id": "a7b7c7d7-7e7f-7a7b-7c7d-7e7f7a7b7c7d",
+      "name": "Save Agent Spec v2",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.account_id }}/v2/changelog.json",
+        "dataPropertyName": "changelog",
+        "options": {}
+      },
+      "id": "b8c8d8e8-8f8a-8b8c-8d8e-8f8a8b8c8d8e",
+      "name": "Save Changelog",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.asana.com/api/1.0/tasks",
+        "authentication": "headerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $credentials.asanaApi.accessToken }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "data",
+              "value": "={{ {\n  \"name\": `Complete Onboarding: ${$json.company_name}`,\n  \"projects\": [\"1200000000000000\"], // Replace with actual project ID\n  \"notes\": `Account ID: ${$json.account_id}\\nVersion: v1 → v2\\nChanges Applied: ${$json.changes_count}\\nReady for Production Deployment`,\n  \"assignee\": \"1200000000000000\" // Replace with actual assignee ID\n} }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c9d9e9f9-9a9b-9c9d-9e9f-9a9b9c9d9e9f",
+      "name": "Update Asana Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate summary report\nconst processedData = {\n  account_id: $input.first().json.account_id,\n  company_name: $input.first().json.company_name,\n  processed_at: new Date().toISOString(),\n  version: 'v2',\n  changes_count: $input.first().json.changes?.length || 0,\n  status: 'completed'\n};\n\nconsole.log('Processed onboarding for account:', processedData);\n\nreturn { json: processedData };"
+      },
+      "id": "d0e0f0a0-0b0c-0d0e-0f0a-0b0c0d0e0f0a",
+      "name": "Log Completion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Onboarding Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Onboarding Files": {
+      "main": [
+        [
+          {
+            "node": "Filter Onboarding Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Onboarding Files": {
+      "main": [
+        [
+          {
+            "node": "Check V1 Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check V1 Exists": {
+      "main": [
+        [
+          {
+            "node": "Process Onboarding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Onboarding": {
+      "main": [
+        [
+          {
+            "node": "Save Account Memo v2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save Agent Spec v2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save Changelog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Account Memo v2": {
+      "main": [
+        [
+          {
+            "node": "Update Asana Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Agent Spec v2": {
+      "main": [
+        [
+          {
+            "node": "Update Asana Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Changelog": {
+      "main": [
+        [
+          {
+            "node": "Update Asana Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Asana Task": {
+      "main": [
+        [
+          {
+            "node": "Log Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2024-03-05T12:00:00.000Z",
+      "updatedAt": "2024-03-05T12:00:00.000Z",
+      "id": "clara-onboarding",
+      "name": "Clara Onboarding Updates"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2024-03-05T12:00:00.000Z",
+  "versionId": "1"
+}

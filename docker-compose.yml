@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: clara-n8n
+    restart: always
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=clara
+      - N8N_BASIC_AUTH_PASSWORD=clara2024
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=America/New_York
+      - N8N_LOG_LEVEL=info
+      - N8N_METRICS=true
+      - QUEUE_BULL_REDIS_HOST=redis
+      - QUEUE_BULL_REDIS_PORT=6379
+    volumes:
+      - ./data/n8n:/home/node/.n8n
+      - ./workflows:/home/node/.n8n/workflows
+      - ./scripts:/home/node/.n8n/scripts
+      - ./outputs:/home/node/.n8n/outputs
+      - ./data:/home/node/.n8n/data
+    depends_on:
+      - redis
+    networks:
+      - clara-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: clara-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - clara-network
+
+  # Optional: PostgreSQL for persistent storage (alternative to SQLite)
+  # postgres:
+  #   image: postgres:15-alpine
+  #   container_name: clara-postgres
+  #   restart: always
+  #   environment:
+  #     POSTGRES_DB: clara_pipeline
+  #     POSTGRES_USER: clara
+  #     POSTGRES_PASSWORD: clara2024
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - ./data/postgres:/var/lib/postgresql/data
+  #   networks:
+  #     - clara-network
+
+networks:
+  clara-network:
+    driver: bridge
+
+volumes:
+  n8n_data:
+  redis_data:
+  postgres_data:
